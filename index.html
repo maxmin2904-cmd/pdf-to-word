@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pdf to Word — Chuyển PDF sang Word &amp; Word sang PDF miễn phí, siêu nhanh</title>
+  <meta name="description" content="Chuyển đổi file PDF sang Word và Word sang PDF trực tuyến chỉ trong vài giây. Hỗ trợ chuyển nhiều file cùng lúc, giữ nguyên font tiếng Việt, không cần đăng nhập, tự động xóa file bảo mật." />
+  <meta property="og:title" content="Pdf to Word — Đổi file PDF ↔ Word cực dễ, 1 chạm là xong" />
+  <meta property="og:description" content="Chuyển đổi file PDF sang Word và Word sang PDF trực tuyến chỉ trong vài giây. Hỗ trợ chuyển nhiều file cùng lúc, giữ nguyên font tiếng Việt, không cần đăng nhập." />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#251F1D" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Pdf to Word" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="assets/app-icon.png" />
+
+  <!-- Inline crisp SVG favicon matching organic brand motif -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23251F1D'/%3E%3Ctext x='50%25' y='56%25' text-anchor='middle' dominant-baseline='middle' font-family='sans-serif' font-weight='800' font-size='34' fill='%23FBF9F1'%3E*%3C/text%3E%3C/svg%3E" />
+
+  <!-- Vietnamese-first Editorial & UI Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body data-mode="pdf-to-word">
+
+  <!-- ==================== HERO + MINIMAL HEADER + CENTRAL DROPZONE ==================== -->
+  <section class="hero-stage" id="top">
+    <div class="hero-backdrop" aria-hidden="true"></div>
+    <div class="hero-scrim" aria-hidden="true"></div>
+
+    <!-- 1. Minimal Header -->
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="#top" class="pill-brand" id="brandReset" aria-label="Pdf to Word - Trang chủ">
+          <span>pdf to word<span class="brand-star">*</span></span>
+        </a>
+
+        <nav class="header-nav" aria-label="Chọn chiều chuyển đổi nhanh">
+          <button type="button" class="nav-pill is-active" data-switch-mode="pdf-to-word" aria-pressed="true">
+            PDF → Word
+          </button>
+          <button type="button" class="nav-pill" data-switch-mode="word-to-pdf" aria-pressed="false">
+            Word → PDF
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <!-- 2. Hero Title + Converter Card (Above the Fold) -->
+    <div class="container hero-content">
+      <div class="hero-copy">
+        <div class="brand-wordmark" aria-hidden="true">pdf to word<span class="wordmark-star">*</span></div>
+        <h1 class="hero-title" id="heroTitle">Chuyển PDF sang Word</h1>
+        <p class="hero-subtitle" id="heroSubtitle">
+          Biến file PDF thành file Word dễ chỉnh sửa — giữ nguyên bố cục và font tiếng Việt.
+        </p>
+      </div>
+
+      <!-- Central Converter Card -->
+      <main class="converter-shell" id="converterCard" aria-live="polite">
+        <!-- 2 Big Color-Coded Mode Tabs -->
+        <div class="mode-tabs" role="tablist" aria-label="Chế độ chuyển đổi">
+          <button
+            type="button"
+            role="tab"
+            id="tabPdfToWord"
+            class="mode-tab mode-tab--pdf is-active"
+            data-switch-mode="pdf-to-word"
+            aria-selected="true"
+          >
+            <span class="tab-dot" aria-hidden="true"></span>
+            <span class="tab-text">
+              <strong>PDF sang Word</strong>
+              <small>.PDF → .DOCX</small>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            id="tabWordToPdf"
+            class="mode-tab mode-tab--word"
+            data-switch-mode="word-to-pdf"
+            aria-selected="false"
+          >
+            <span class="tab-dot" aria-hidden="true"></span>
+            <span class="tab-text">
+              <strong>Word sang PDF</strong>
+              <small>.DOCX, .DOC, .RTF → .PDF</small>
+            </span>
+          </button>
+        </div>
+
+        <!-- Hidden File Input (Supports Multiple Files + RTF) -->
+        <input
+          type="file"
+          id="fileInput"
+          class="sr-only"
+          accept=".pdf,.doc,.docx,.rtf,application/pdf,application/msword,application/rtf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          multiple
+        />
+
+        <!-- Inline Toast / Auto-Detect Banner -->
+        <div class="smart-banner" id="smartBanner" role="status" hidden>
+          <span class="smart-banner-text" id="smartBannerText"></span>
+          <button type="button" class="banner-close" id="closeSmartBanner" aria-label="Đóng thông báo">×</button>
+        </div>
+
+        <!-- Inline Friendly Error Banner -->
+        <div class="alert-banner alert-banner--error" id="errorBanner" role="alert" hidden>
+          <div class="alert-body">
+            <strong class="alert-title" id="errorTitle">Không hỗ trợ file này</strong>
+            <p class="alert-desc" id="errorDesc"></p>
+          </div>
+          <button type="button" class="pill-btn pill-btn--sm pill-btn--outline" id="errorActionBtn">Đã hiểu</button>
+        </div>
+
+        <!-- Scanned PDF Gentle Warning -->
+        <div class="alert-banner alert-banner--warn" id="scanWarnBanner" role="status" hidden>
+          <div class="alert-body">
+            <strong class="alert-title">Lưu ý về file ảnh scan</strong>
+            <p class="alert-desc">
+              File này có vẻ là ảnh chụp/scan nên khi sang Word nội dung được giữ dạng hình ảnh rõ nét, khó sửa chữ trực tiếp.
+            </p>
+          </div>
+          <button type="button" class="pill-btn pill-btn--sm pill-btn--outline" id="dismissScanWarn">Đã hiểu</button>
+        </div>
+
+        <!-- ===== STATE 1A: EMPTY DROPZONE ===== -->
+        <div class="state-panel state-empty" id="stateEmpty">
+          <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Chọn file từ máy tính hoặc điện thoại">
+            <div class="dropzone-visual" aria-hidden="true">
+              <div class="doc-badge doc-badge--left" id="visualFrom">PDF</div>
+              <div class="swap-arrow">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 12h14"/>
+                  <path d="m13 6 6 6-6 6"/>
+                </svg>
+              </div>
+              <div class="doc-badge doc-badge--right" id="visualTo">WORD</div>
+            </div>
+
+            <button type="button" class="cta-main" id="chooseFileBtn">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              <span>CHỌN FILE TỪ MÁY</span>
+            </button>
+
+            <p class="drop-hint drop-hint--desktop">hoặc kéo thả 1 hay nhiều file vào đây</p>
+            <p class="drop-hint drop-hint--mobile">Có thể chọn cùng lúc nhiều file trong máy</p>
+
+            <p class="drop-meta">Hỗ trợ .PDF, .DOCX, .DOC, .RTF • Tối đa 20MB/file • Không cần đăng nhập</p>
+          </div>
+
+          <div class="smart-tip-pill" id="engineStatusPill">
+            <span>✨ Thông minh: Bạn cứ chọn file, hệ thống tự nhận biết để chuyển đúng chiều!</span>
+          </div>
+        </div>
+
+        <!-- ===== STATE 1B: MULTI-FILE QUEUE ===== -->
+        <div class="state-panel state-queue" id="stateQueue" hidden>
+          <div class="queue-header">
+            <h2 class="queue-title" id="queueTitle">Danh sách chờ chuyển đổi (0 file)</h2>
+            <button type="button" class="text-btn" id="clearQueueBtn">Xóa danh sách</button>
+          </div>
+
+          <ul class="file-list" id="queueList" aria-label="Danh sách file chờ chuyển đổi"></ul>
+
+          <!-- Clean Engine Mode Selector (Visible when High-Performance Server is online) -->
+          <div class="engine-bar" id="engineBar" hidden>
+            <span class="engine-bar-label">Bộ xử lý:</span>
+            <div class="engine-pills" role="radiogroup" aria-label="Chọn bộ xử lý chuyển đổi">
+              <button type="button" class="engine-pill is-active" data-engine="auto" aria-checked="true">
+                Tự động (Khuyên dùng)
+              </button>
+              <button type="button" class="engine-pill" data-engine="msword" id="engineMsWordBtn" aria-checked="false" hidden>
+                Microsoft Word gốc
+              </button>
+            </div>
+          </div>
+
+          <div class="queue-drop-mini" id="queueDropArea">
+            <span>Thả thêm file vào đây hoặc bấm nút bên dưới (tối đa 10 file/lần)</span>
+          </div>
+
+          <div class="queue-actions">
+            <button type="button" class="pill-btn pill-btn--outline" id="addMoreBtn">
+              + Thêm file khác
+            </button>
+            <button type="button" class="cta-main cta-convert" id="startConvertBtn">
+              BẮT ĐẦU CHUYỂN ĐỔI
+            </button>
+          </div>
+        </div>
+
+        <!-- ===== STATE 2: PROCESSING ===== -->
+        <div class="state-panel state-processing" id="stateProcessing" hidden>
+          <div class="processing-head">
+            <div class="pulse-flower" aria-hidden="true">*</div>
+            <h2 class="processing-title" id="processingTitle">Đang chuyển đổi file của bạn...</h2>
+            <p class="processing-stage" id="processingStage">Đang tải file lên hệ thống...</p>
+          </div>
+
+          <div class="progress-wrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="overallProgressAria">
+            <div class="progress-track">
+              <div class="progress-fill" id="overallProgressBar" style="width: 0%"></div>
+            </div>
+            <span class="progress-pct" id="overallProgressPct">0%</span>
+          </div>
+
+          <ul class="file-list file-list--progress" id="processingList"></ul>
+
+          <div class="processing-footer">
+            <p class="processing-note">Vui lòng giữ nguyên trang này trong vài giây, sắp xong rồi!</p>
+            <button type="button" class="pill-btn pill-btn--outline pill-btn--sm" id="cancelConvertBtn">Hủy</button>
+          </div>
+        </div>
+
+        <!-- ===== STATE 3: RESULT & DOWNLOAD ===== -->
+        <div class="state-panel state-result" id="stateResult" hidden>
+          <div class="result-head">
+            <div class="result-check" aria-hidden="true">
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+            </div>
+            <h2 class="result-title" id="resultTitle">Chuyển đổi thành công!</h2>
+          </div>
+
+          <!-- Single-File Download Box -->
+          <div class="single-result-box" id="singleResultBox" hidden>
+            <div class="single-file-meta">
+              <span class="file-ext-pill" id="singleResultExt">DOCX</span>
+              <div class="single-file-info">
+                <strong id="singleResultName">tai-lieu.docx</strong>
+                <span id="singleResultSize">0 KB</span>
+              </div>
+            </div>
+            <button type="button" class="cta-main cta-success" id="singleDownloadBtn">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <span>TẢI FILE VỀ MÁY</span>
+            </button>
+          </div>
+
+          <!-- Multi-File Download Box -->
+          <div class="multi-result-box" id="multiResultBox" hidden>
+            <button type="button" class="cta-main cta-success" id="downloadAllZipBtn">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <span>TẢI TẤT CẢ VỀ MÁY (.ZIP)</span>
+            </button>
+
+            <p class="multi-subhint">Hoặc bấm tải lẻ từng file bên dưới:</p>
+            <ul class="file-list file-list--result" id="resultList"></ul>
+          </div>
+
+          <div class="result-secondary">
+            <button type="button" class="pill-btn pill-btn--outline" id="convertAnotherBtn">
+              Chuyển đổi thêm file khác
+            </button>
+          </div>
+
+          <div class="result-foot-notes">
+            <p class="security-note">🔒 File của bạn sẽ được hệ thống tự động xóa sau 30 phút.</p>
+            <p class="mobile-tip">
+              📱 Trên điện thoại? Sau khi bấm tải, hãy mở mục <strong>"Tệp"</strong> (iPhone) hoặc <strong>"Tải xuống / Downloads"</strong> (Android) để xem file.
+            </p>
+          </div>
+        </div>
+      </main>
+    </div>
+  </section>
+
+  <!-- ==================== EDITORIAL MARQUEE STRIP (SIGNATURE BLUME MOTIF) ==================== -->
+  <div class="ticker-strip" aria-hidden="true">
+    <div class="ticker-track">
+      <span>chuyển đổi pdf ↔ word miễn phí • hỗ trợ chuyển nhiều file cùng lúc • giữ nguyên font tiếng việt • không cần đăng nhập • pdf to word*</span>
+      <span>chuyển đổi pdf ↔ word miễn phí • hỗ trợ chuyển nhiều file cùng lúc • giữ nguyên font tiếng việt • không cần đăng nhập • pdf to word*</span>
+      <span>chuyển đổi pdf ↔ word miễn phí • hỗ trợ chuyển nhiều file cùng lúc • giữ nguyên font tiếng việt • không cần đăng nhập • pdf to word*</span>
+    </div>
+  </div>
+
+  <!-- ==================== 3. HOW IT WORKS (3 STEPS) ==================== -->
+  <section class="section-cream section-steps" id="huong-dan">
+    <div class="container">
+      <div class="section-header">
+        <h2 class="section-title">Cách chuyển đổi chỉ trong 3 bước<span class="title-star">*</span></h2>
+        <p class="section-subtitle">Không cần cài phần mềm, thao tác giống nhau trên cả máy tính và điện thoại.</p>
+      </div>
+
+      <div class="steps-grid">
+        <!-- Step 1 -->
+        <article class="step-card">
+          <div class="step-art-frame">
+            <span class="step-corner-label">bước 01</span>
+            <svg class="step-svg" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+              <circle cx="60" cy="60" r="44" fill="#EEF4E6"/>
+              <rect x="34" y="28" width="52" height="64" rx="10" fill="#FBF9F1" stroke="#251F1D" stroke-width="2.5"/>
+              <path d="M46 52h28M46 64h20" stroke="#251F1D" stroke-width="2.5" stroke-linecap="round"/>
+              <circle cx="80" cy="78" r="16" fill="#D94B2B" stroke="#251F1D" stroke-width="2.2"/>
+              <path d="M80 71v14M73 78h14" stroke="#FBF9F1" stroke-width="2.6" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="step-pills">
+            <span class="pill-tag pill-tag--outline">Bước 1 • Chọn file</span>
+          </div>
+          <p class="step-desc">
+            Bấm nút <strong>Chọn file từ máy</strong> (hoặc kéo thả 1 hay nhiều file PDF/Word vào khung).
+          </p>
+        </article>
+
+        <!-- Step 2 -->
+        <article class="step-card">
+          <div class="step-art-frame">
+            <span class="step-corner-label">bước 02</span>
+            <svg class="step-svg" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+              <circle cx="60" cy="60" r="44" fill="#E9F0FB"/>
+              <rect x="26" y="34" width="38" height="48" rx="8" fill="#D94B2B" stroke="#251F1D" stroke-width="2.4"/>
+              <text x="45" y="63" text-anchor="middle" fill="#FBF9F1" font-family="Be Vietnam Pro, sans-serif" font-weight="800" font-size="13">PDF</text>
+              <rect x="56" y="42" width="38" height="48" rx="8" fill="#2563EB" stroke="#251F1D" stroke-width="2.4"/>
+              <text x="75" y="71" text-anchor="middle" fill="#FBF9F1" font-family="Be Vietnam Pro, sans-serif" font-weight="800" font-size="12">DOC</text>
+              <circle cx="60" cy="34" r="10" fill="#84B742" stroke="#251F1D" stroke-width="2.2"/>
+              <path d="M56 34h8M61 30l4 4-4 4" stroke="#251F1D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="step-pills">
+            <span class="pill-tag pill-tag--dark">Bước 2 • Bấm chuyển đổi</span>
+          </div>
+          <p class="step-desc">
+            Kiểm tra lại danh sách file, nhấn <strong>Bắt đầu chuyển đổi</strong> và chờ vài giây.
+          </p>
+        </article>
+
+        <!-- Step 3 -->
+        <article class="step-card">
+          <div class="step-art-frame">
+            <span class="step-corner-label">bước 03</span>
+            <svg class="step-svg" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+              <circle cx="60" cy="60" r="44" fill="#E6F4EA"/>
+              <rect x="34" y="28" width="52" height="62" rx="10" fill="#FBF9F1" stroke="#251F1D" stroke-width="2.5"/>
+              <path d="M60 44v24M51 60l9 9 9-9" stroke="#2E7D32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M46 77h28" stroke="#251F1D" stroke-width="2.6" stroke-linecap="round"/>
+              <circle cx="84" cy="36" r="12" fill="#2E7D32" stroke="#251F1D" stroke-width="2.2"/>
+              <path d="M79 36l3.5 3.5L89 33" stroke="#FBF9F1" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="step-pills">
+            <span class="pill-tag pill-tag--outline">Bước 3 • Tải về máy</span>
+          </div>
+          <p class="step-desc">
+            Bấm <strong>Tải file về máy</strong> (tải lẻ từng file hoặc tải tất cả) để sử dụng ngay.
+          </p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 4. TRUST & SECURITY (LUSH GRASS BAND + ORGANIC CREAM CLOUD) ==================== -->
+  <section class="grass-band" id="bao-mat">
+    <div class="grass-backdrop" aria-hidden="true"></div>
+    <div class="container">
+      <div class="organic-cloud-card">
+        <div class="cloud-header">
+          <span class="pill-tag pill-tag--dark">cam kết minh bạch*</span>
+          <h2 class="section-title">An tâm sử dụng mỗi ngày</h2>
+          <p class="cloud-lead">
+            Giấy tờ, hợp đồng và tài liệu cá nhân của bạn luôn được xử lý an toàn, nhanh gọn và riêng tư — không rườm rà, không quảng cáo che màn hình.
+          </p>
+        </div>
+
+        <div class="trust-grid">
+          <article class="trust-item">
+            <div class="trust-icon trust-icon--green" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <path d="m9 12 2 2 4-4"/>
+              </svg>
+            </div>
+            <div>
+              <h3>Tự động xóa, bảo mật tuyệt đối</h3>
+              <p>Toàn bộ file bạn tải lên và file sau chuyển đổi đều được <strong>tự động xóa vĩnh viễn sau 30 phút</strong>. Không lưu trữ, không ai có thể xem tài liệu của bạn.</p>
+            </div>
+          </article>
+
+          <article class="trust-item">
+            <div class="trust-icon trust-icon--blue" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="4 7 4 4 20 4 20 7"/>
+                <line x1="9" y1="20" x2="15" y2="20"/>
+                <line x1="12" y1="4" x2="12" y2="20"/>
+              </svg>
+            </div>
+            <div>
+              <h3>Giữ nguyên bố cục &amp; font tiếng Việt</h3>
+              <p>Hệ thống hỗ trợ đầy đủ bộ font văn phòng phổ biến (Times New Roman, Arial, Calibri...) giúp tài liệu hạn chế tối đa lỗi dấu và vỡ trang.</p>
+            </div>
+          </article>
+
+          <article class="trust-item">
+            <div class="trust-icon trust-icon--orange" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M8 14s1.5 2 4 2 4-2 4-2"/>
+                <line x1="9" y1="9" x2="9.01" y2="9"/>
+                <line x1="15" y1="9" x2="15.01" y2="9"/>
+              </svg>
+            </div>
+            <div>
+              <h3>Miễn phí &amp; Không cần tài khoản</h3>
+              <p>Không bắt đăng ký, không cần nhập email, không chèn hình mờ (watermark). Mở trang web là dùng được ngay lập tức.</p>
+            </div>
+          </article>
+
+          <article class="trust-item">
+            <div class="trust-icon trust-icon--ink" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="5" y="2" width="14" height="20" rx="2" ry="2"/>
+                <line x1="12" y1="18" x2="12.01" y2="18"/>
+              </svg>
+            </div>
+            <div>
+              <h3>Mượt mà trên mọi thiết bị</h3>
+              <p>Giao diện gọn nhẹ, dễ bấm trên màn hình cảm ứng — hoạt động trơn tru trên iPhone, Android, Windows và MacBook.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 5. MINI FAQ (COLLAPSIBLE ACCORDION) ==================== -->
+  <section class="section-cream section-faq" id="faq">
+    <div class="container faq-layout">
+      <div class="faq-intro">
+        <div class="faq-big-title">câu hỏi<br />thường gặp<span class="title-star">*</span></div>
+        <p class="faq-tagline">mọi thắc mắc phổ biến — giải đáp ngắn gọn, dễ hiểu!</p>
+        <a href="#top" class="pill-btn pill-btn--dark faq-cta">Thử chuyển file ngay ↑</a>
+      </div>
+
+      <div class="faq-list" id="faqList">
+        <details class="faq-item">
+          <summary class="faq-question">
+            <span>1. Tài liệu của tôi có bị lưu lại hay lộ thông tin không?</span>
+            <span class="faq-plus" aria-hidden="true">+</span>
+          </summary>
+          <div class="faq-answer">
+            <p>Hoàn toàn không. File của bạn được xử lý trực tiếp, an toàn và mọi dữ liệu tạm thời đều được tự động xóa sạch sau 30 phút (hoặc ngay khi bạn đóng trang). Không ai có thể xem tài liệu của bạn.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary class="faq-question">
+            <span>2. Tôi có thể chuyển nhiều file cùng lúc được không?</span>
+            <span class="faq-plus" aria-hidden="true">+</span>
+          </summary>
+          <div class="faq-answer">
+            <p>Có! Bạn có thể chọn cùng lúc nhiều file PDF hoặc Word đưa vào danh sách chờ, sau đó bấm chuyển đổi một lần duy nhất. Khi xong, bạn có thể tải tất cả bằng 1 file nén (.ZIP) hoặc bấm tải lẻ từng file tùy ý.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary class="faq-question">
+            <span>3. Chuyển từ Word sang PDF có bị lỗi font tiếng Việt hay nhảy trang không?</span>
+            <span class="faq-plus" aria-hidden="true">+</span>
+          </summary>
+          <div class="faq-answer">
+            <p>Hệ thống hỗ trợ đầy đủ các bộ font tiếng Việt thông dụng nhất (như Times New Roman, Arial, Tahoma, Calibri, Be Vietnam Pro...) cùng cơ chế căn lề tự động để đảm bảo tài liệu sau khi xuất giữ đúng bố cục và hiển thị rõ ràng dấu tiếng Việt.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary class="faq-question">
+            <span>4. File PDF chụp từ điện thoại hoặc máy scan có chuyển sang Word để sửa chữ được không?</span>
+            <span class="faq-plus" aria-hidden="true">+</span>
+          </summary>
+          <div class="faq-answer">
+            <p>Với các file PDF được tạo từ văn bản gốc, bạn sẽ chỉnh sửa chữ trong Word dễ dàng. Riêng với file PDF là ảnh chụp/scan, nội dung bên trong thực chất là hình ảnh nên khi chuyển sang Word hệ thống sẽ giữ nguyên trang ảnh sắc nét (chưa chỉnh sửa trực tiếp từng chữ được).</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary class="faq-question">
+            <span>5. Trên điện thoại tôi bấm "Tải về" rồi nhưng không thấy file nằm ở đâu?</span>
+            <span class="faq-plus" aria-hidden="true">+</span>
+          </summary>
+          <div class="faq-answer">
+            <ul>
+              <li><strong>Trên iPhone (Safari):</strong> Bấm vào biểu tượng mũi tên tải xuống trên thanh địa chỉ, hoặc mở ứng dụng <strong>Tệp (Files) → mục Tải về (Downloads)</strong>.</li>
+              <li><strong>Trên Android (Chrome):</strong> Kéo thanh thông báo từ trên xuống để mở ngay, hoặc mở ứng dụng <strong>Quản lý tệp → mục Tải xuống (Download)</strong>.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 6. MINIMAL FOOTER ==================== -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="footer-copy">© 2026 Pdf to Word • Công cụ chuyển đổi PDF &amp; Word miễn phí</p>
+      <div class="footer-links">
+        <button type="button" class="footer-pill" id="openPrivacyModal">Chính sách bảo mật</button>
+        <button type="button" class="footer-pill" id="openFeedbackModal">Báo lỗi / Góp ý</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== MODAL 1: PRIVACY POLICY ==================== -->
+  <div class="modal-backdrop" id="privacyModal" role="dialog" aria-modal="true" aria-labelledby="privacyModalTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="privacyModalTitle">Cam kết bảo vệ tài liệu của bạn</h3>
+        <button type="button" class="modal-close" data-close-modal="privacyModal" aria-label="Đóng">×</button>
+      </div>
+      <ul class="modal-list">
+        <li>Chúng tôi chỉ sử dụng file bạn tải lên cho mục đích duy nhất là chuyển đổi định dạng theo yêu cầu.</li>
+        <li>Toàn bộ file gốc và file kết quả sẽ bị <strong>xóa tự động và vĩnh viễn sau 30 phút</strong> (và bị hủy ngay lập tức khi bạn đóng trình duyệt).</li>
+        <li>Chúng tôi không đọc, không sao chép, không chia sẻ tài liệu của bạn cho bất kỳ bên thứ ba nào.</li>
+        <li>Website không yêu cầu tài khoản và không thu thập thông tin cá nhân của bạn.</li>
+      </ul>
+      <div class="modal-actions">
+        <button type="button" class="pill-btn pill-btn--dark" data-close-modal="privacyModal">Đã hiểu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: FEEDBACK / REPORT ==================== -->
+  <div class="modal-backdrop" id="feedbackModal" role="dialog" aria-modal="true" aria-labelledby="feedbackModalTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="feedbackModalTitle">Gặp sự cố khi chuyển file?</h3>
+        <button type="button" class="modal-close" data-close-modal="feedbackModal" aria-label="Đóng">×</button>
+      </div>
+      <p class="modal-desc">Hãy cho chúng tôi biết lỗi bạn gặp phải để cải thiện tốt hơn nhé.</p>
+      <form id="feedbackForm" class="feedback-form">
+        <label class="sr-only" for="feedbackMessage">Nội dung góp ý</label>
+        <textarea
+          id="feedbackMessage"
+          rows="4"
+          required
+          placeholder="Ví dụ: File Word của tôi bị nhảy trang khi chuyển sang PDF..."
+        ></textarea>
+
+        <label class="sr-only" for="feedbackEmail">Email của bạn (không bắt buộc)</label>
+        <input
+          type="email"
+          id="feedbackEmail"
+          placeholder="Email của bạn (không bắt buộc, để chúng tôi phản hồi)"
+        />
+
+        <div class="feedback-success" id="feedbackSuccess" hidden>
+          ✓ Cảm ơn bạn! Góp ý của bạn đã được ghi nhận.
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="pill-btn pill-btn--outline" data-close-modal="feedbackModal">Đóng</button>
+          <button type="submit" class="pill-btn pill-btn--dark" id="feedbackSubmitBtn">Gửi góp ý</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Client-side Conversion Libraries (Reliable Cloudflare CDN) -->
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <!-- App Logic -->
+  <script defer src="js/converter.js?v=4"></script>
+  <script defer src="js/app.js?v=4"></script>
+</body>
+</html>
