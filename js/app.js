@@ -196,44 +196,25 @@
   }
 
   /* =========================================================================
-     SERVER CONVERSION CALL (WITH REAL XHR UPLOAD & PROCESSING PROGRESS)
+     ASYNC SERVER CONVERSION (UPLOAD -> LIVE PAGE-BY-PAGE POLLING, ZERO 100s TIMEOUT)
      ========================================================================= */
-  function convertViaServer(item, onProgress) {
+  function uploadForAsyncJob(item, onProgress) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       state.activeXhrs.push(xhr);
-
-      let pulseTimer = null;
-      let currentPct = 5;
+      xhr.timeout = 60000;
 
       function cleanup() {
-        if (pulseTimer) {
-          clearInterval(pulseTimer);
-          pulseTimer = null;
-        }
         state.activeXhrs = state.activeXhrs.filter((x) => x !== xhr);
       }
 
-      xhr.open('POST', `${state.backend.baseUrl}/api/convert`, true);
+      xhr.open('POST', `${state.backend.baseUrl}/api/convert/start`, true);
 
       xhr.upload.onprogress = (evt) => {
         if (evt.lengthComputable && evt.total > 0) {
-          const uploadPct = Math.round((evt.loaded / evt.total) * 32);
-          currentPct = Math.max(currentPct, Math.min(35, 5 + uploadPct));
-          onProgress(currentPct);
+          const uploadPct = Math.round((evt.loaded / evt.total) * 15);
+          onProgress(Math.min(18, 3 + uploadPct), 'Đang tải file lên hệ thống...');
         }
-      };
-
-      xhr.upload.onload = () => {
-        currentPct = Math.max(currentPct, 38);
-        onProgress(currentPct);
-        // Smooth asymptotic progress while server engine converts file
-        pulseTimer = setInterval(() => {
-          if (currentPct < 92) {
-            currentPct = Math.min(92, currentPct + (currentPct < 70 ? 5 : 2));
-            onProgress(currentPct);
-          }
-        }, 350);
       };
 
       xhr.onload = () => {
@@ -241,29 +222,20 @@
         let data = null;
         try {
           data = JSON.parse(xhr.responseText);
-        } catch (_) {
-          data = null;
-        }
+        } catch (_) {}
 
         if (xhr.status >= 200 && xhr.status < 300 && data && data.jobId) {
-          onProgress(100);
-          resolve({
-            jobId: data.jobId,
-            fileName: data.fileName,
-            size: data.size,
-            pageCount: data.pageCount || 1,
-            isScanned: Boolean(data.isScanned),
-            ocrUsed: Boolean(data.ocrUsed),
-            engineUsed: data.engineUsed || 'auto',
-            elapsedMs: data.elapsedMs || 0,
-            downloadUrl: `${state.backend.baseUrl}${data.downloadUrl}`,
-            blob: null, // Server-backed download
-          });
+          resolve(data.jobId);
         } else {
           const code = (data && data.code) || (xhr.status === 504 ? 'SERVER_BUSY' : 'CORRUPTED_FILE');
-          const msg = (data && data.message) || 'Không thể chuyển đổi file này.';
+          const msg = (data && data.message) || 'Không thể gửi file lên máy chủ.';
           reject({ code, message: msg });
         }
+      };
+
+      xhr.ontimeout = () => {
+        cleanup();
+        reject({ code: 'SERVER_BUSY', message: 'Tải file lên quá chậm, vui lòng thử lại.' });
       };
 
       xhr.onerror = () => {
@@ -282,6 +254,96 @@
       formData.append('engine', state.selectedEngine);
       xhr.send(formData);
     });
+  }
+
+  async function convertViaServer(item, onProgress, signal) {
+    const jobId = await uploadForAsyncJob(item, onProgress);
+    if (signal && signal.aborted) throw { code: 'ABORTED', message: 'Đã hủy' };
+
+    onProgress(18, 'Máy chủ đang bắt đầu xử lý...');
+
+    let consecutiveErrors = 0;
+    const maxWaitMs = 6 * 60 * 1000; // Up to 6 minutes for huge 100+ page documents
+    const startedAt = Date.now();
+
+    while (true) {
+      if (signal && signal.aborted) throw { code: 'ABORTED', message: 'Đã hủy' };
+      if (Date.now() - startedAt > maxWaitMs) {
+        throw {
+          code: 'SERVER_BUSY',
+          message: 'File quá lớn nên vượt quá thời gian chờ. Bạn hãy tách nhỏ bớt số trang rồi thử lại.',
+        };
+      }
+
+      await new Promise((r) => setTimeout(r, 1200));
+      if (signal && signal.aborted) throw { code: 'ABORTED', message: 'Đã hủy' };
+
+      try {
+        const res = await fetch(`${state.backend.baseUrl}/api/status/${jobId}`, { signal });
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (_) {}
+
+        if (res.status === 404) {
+          throw {
+            code: 'SERVER_BUSY',
+            message:
+              (data && data.message) ||
+              'Máy chủ vừa khởi động lại do file quá nặng cho gói miễn phí. Bạn hãy thử file nhỏ hơn (dưới 40 trang) nhé.',
+          };
+        }
+
+        if (!res.ok || !data) {
+          consecutiveErrors++;
+          if (consecutiveErrors >= 4) {
+            throw { code: 'NETWORK_ERROR', message: 'Mất kết nối khi theo dõi tiến trình chuyển đổi.' };
+          }
+          continue;
+        }
+
+        consecutiveErrors = 0;
+
+        if (data.status === 'done') {
+          onProgress(100, 'Hoàn tất!');
+          return {
+            jobId: data.jobId,
+            fileName: data.fileName,
+            size: data.size,
+            pageCount: data.pageCount || 1,
+            isScanned: Boolean(data.isScanned),
+            ocrUsed: Boolean(data.ocrUsed),
+            engineUsed: data.engineUsed || 'auto',
+            elapsedMs: data.elapsedMs || 0,
+            downloadUrl: `${state.backend.baseUrl}${data.downloadUrl}`,
+            blob: null,
+          };
+        }
+
+        if (data.status === 'error') {
+          throw {
+            code: data.code || 'CORRUPTED_FILE',
+            message: data.message || 'Không thể chuyển đổi file này.',
+          };
+        }
+
+        // Update real live page progress!
+        const pct = Math.max(18, Math.min(98, Number(data.percent) || 20));
+        const stageText = data.stage || 'Đang tái tạo bố cục, hình ảnh, bảng & màu chữ...';
+        onProgress(pct, stageText);
+      } catch (err) {
+        if (err && (err.name === 'AbortError' || err.code === 'ABORTED')) {
+          throw { code: 'ABORTED', message: 'Đã hủy' };
+        }
+        if (err && err.code) {
+          throw err;
+        }
+        consecutiveErrors++;
+        if (consecutiveErrors >= 4) {
+          throw { code: 'NETWORK_ERROR', message: 'Mất kết nối tới máy chủ xử lý.' };
+        }
+      }
+    }
   }
 
   /* =========================================================================
@@ -571,7 +633,7 @@
       .join('');
   }
 
-  function updateOverallProgress() {
+  function updateOverallProgress(liveStage = '') {
     const total = state.queue.length;
     const completedCount = state.queue.filter(
       (i) => i.status === 'done' || i.status === 'error'
@@ -585,7 +647,7 @@
     els.overallProgressBar.style.width = `${overall}%`;
     els.overallProgressPct.textContent = `${overall}%`;
     els.overallProgressAria.setAttribute('aria-valuenow', String(overall));
-    els.processingStage.textContent = getStageLabel(overall);
+    els.processingStage.textContent = liveStage || getStageLabel(overall);
 
     if (total === 1) {
       els.processingTitle.textContent = 'Đang chuyển đổi file của bạn...';
@@ -601,17 +663,20 @@
     updateOverallProgress();
     renderProcessingList();
 
-    const onProgress = (pct) => {
+    const onProgress = (pct, liveStage) => {
       if (signal.aborted) return;
       item.progress = pct;
-      updateOverallProgress();
+      if (liveStage) {
+        item.stage = liveStage;
+      }
+      updateOverallProgress(liveStage);
       renderProcessingList();
     };
 
     try {
       let result;
       if (state.backend.available) {
-        result = await convertViaServer(item, onProgress);
+        result = await convertViaServer(item, onProgress, signal);
       } else {
         result =
           item.direction === 'pdf-to-word'

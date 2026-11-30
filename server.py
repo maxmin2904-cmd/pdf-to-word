@@ -265,31 +265,40 @@ def run_libreoffice(input_path: Path, output_dir: Path, target_format: str, time
         shutil.rmtree(profile_dir, ignore_errors=True)
 
 
-def convert_pdf_to_word_pipeline(pdf_path: Path, docx_path: Path, preferred_engine: str = "auto") -> dict:
+def convert_pdf_to_word_pipeline(
+    pdf_path: Path,
+    docx_path: Path,
+    preferred_engine: str = "auto",
+    progress_cb=None,
+) -> dict:
     errors = []
 
     if preferred_engine == "msword" and ENGINE_INFO["msword"]:
         order = ["msword", "advanced", "libreoffice"]
     else:
-        # Auto: advanced pipeline (pdf2docx + PDFium/VietOCR for scans + math/font polish)
         order = ["advanced", "msword", "libreoffice"]
 
     for eng in order:
         try:
             if eng == "advanced" and ENGINE_INFO["pdf2docx"]:
-                return pdf_engine.convert_pdf_to_word_advanced(pdf_path, docx_path, enable_ocr=True)
+                return pdf_engine.convert_pdf_to_word_advanced(
+                    pdf_path, docx_path, enable_ocr=True, progress_cb=progress_cb
+                )
             if eng == "msword" and ENGINE_INFO["msword"]:
                 meta = inspect_pdf(pdf_path)
-                run_word_com_subprocess("pdf2docx", pdf_path, docx_path, timeout_s=45)
+                if progress_cb:
+                    progress_cb(35, "Đang chuyển đổi bằng Microsoft Word gốc...", 0, meta.get("page_count", 1))
+                run_word_com_subprocess("pdf2docx", pdf_path, docx_path, timeout_s=90)
                 return {**meta, "ocr_used": False, "engine_used": "Microsoft Word"}
             if eng == "libreoffice" and ENGINE_INFO["libreoffice"]:
                 meta = inspect_pdf(pdf_path)
-                out = run_libreoffice(pdf_path, docx_path.parent, "docx", timeout_s=45)
+                if progress_cb:
+                    progress_cb(35, "Đang chuyển đổi bằng LibreOffice...", 0, meta.get("page_count", 1))
+                out = run_libreoffice(pdf_path, docx_path.parent, "docx", timeout_s=90)
                 if out != docx_path:
                     shutil.move(str(out), str(docx_path))
                 return {**meta, "ocr_used": False, "engine_used": "LibreOffice"}
         except ValueError:
-            # Propagate PASSWORD_PROTECTED / CORRUPTED_FILE immediately
             raise
         except Exception as exc:
             errors.append(f"{eng}: {exc}")
@@ -733,6 +742,19 @@ def health_check():
     }
 
 
+def _update_job_progress(job_id: str, percent: int, stage: str, cur_page: int = 0, total_pages: int = 0) -> None:
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        if job and job.get("status") in ("queued", "processing"):
+            job["status"] = "processing"
+            job["percent"] = max(job.get("percent", 0), min(98, int(percent)))
+            job["stage"] = stage
+            if cur_page:
+                job["current_page"] = cur_page
+            if total_pages:
+                job["total_pages"] = total_pages
+
+
 def _execute_conversion_job(
     job_id: str,
     input_path: Path,
@@ -743,21 +765,26 @@ def _execute_conversion_job(
     started = time.perf_counter()
     job_dir = input_path.parent
 
+    def cb(pct: int, stage: str, cur_p: int = 0, tot_p: int = 0) -> None:
+        _update_job_progress(job_id, pct, stage, cur_p, tot_p)
+
+    _update_job_progress(job_id, 10, "Đang khởi tạo bộ chuyển đổi...")
+
     if direction == "pdf-to-word":
         out_name = f"{original_stem}.docx"
         out_path = job_dir / "output.docx"
-        meta = convert_pdf_to_word_pipeline(input_path, out_path, preferred_engine=engine)
+        meta = convert_pdf_to_word_pipeline(input_path, out_path, preferred_engine=engine, progress_cb=cb)
         media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     else:
         out_name = f"{original_stem}.pdf"
         out_path = job_dir / "output.pdf"
+        _update_job_progress(job_id, 40, "Đang xuất file PDF chuẩn bố cục...")
         meta = convert_word_to_pdf_pipeline(input_path, out_path, preferred_engine=engine)
         media_type = "application/pdf"
 
     elapsed_ms = int((time.perf_counter() - started) * 1000)
     size = out_path.stat().st_size
 
-    # Delete source upload immediately after conversion and release RAM promptly
     try:
         input_path.unlink(missing_ok=True)
     except Exception:
@@ -766,6 +793,9 @@ def _execute_conversion_job(
 
     record = {
         "job_id": job_id,
+        "status": "done",
+        "percent": 100,
+        "stage": "Hoàn tất!",
         "output_path": str(out_path),
         "file_name": out_name,
         "media_type": media_type,
@@ -774,6 +804,7 @@ def _execute_conversion_job(
         "is_scanned": bool(meta.get("is_scanned", False)),
         "ocr_used": bool(meta.get("ocr_used", False)),
         "engine_used": meta.get("engine_used", "auto"),
+        "elapsed_ms": elapsed_ms,
         "created_at": time.time(),
     }
     with JOBS_LOCK:
@@ -781,6 +812,7 @@ def _execute_conversion_job(
 
     return {
         "jobId": job_id,
+        "status": "done",
         "fileName": out_name,
         "size": size,
         "pageCount": record["page_count"],
@@ -789,6 +821,154 @@ def _execute_conversion_job(
         "engineUsed": record["engine_used"],
         "elapsedMs": elapsed_ms,
         "downloadUrl": f"/api/download/{job_id}",
+    }
+
+
+def _background_job_runner(
+    job_id: str,
+    input_path: Path,
+    original_stem: str,
+    direction: str,
+    engine: str,
+) -> None:
+    try:
+        _execute_conversion_job(job_id, input_path, original_stem, direction, engine)
+    except ValueError as val_err:
+        shutil.rmtree(input_path.parent, ignore_errors=True)
+        msg = str(val_err)
+        code = "PASSWORD_PROTECTED" if msg.startswith("PASSWORD_PROTECTED:") else "CORRUPTED_FILE"
+        with JOBS_LOCK:
+            JOBS[job_id] = {
+                "job_id": job_id,
+                "status": "error",
+                "code": code,
+                "message": msg,
+                "created_at": time.time(),
+            }
+    except subprocess.TimeoutExpired:
+        shutil.rmtree(input_path.parent, ignore_errors=True)
+        with JOBS_LOCK:
+            JOBS[job_id] = {
+                "job_id": job_id,
+                "status": "error",
+                "code": "SERVER_BUSY",
+                "message": "Quá thời gian xử lý file, vui lòng thử lại.",
+                "created_at": time.time(),
+            }
+    except Exception as exc:
+        shutil.rmtree(input_path.parent, ignore_errors=True)
+        with JOBS_LOCK:
+            JOBS[job_id] = {
+                "job_id": job_id,
+                "status": "error",
+                "code": "CORRUPTED_FILE",
+                "message": f"Không thể chuyển đổi file: {exc}",
+                "created_at": time.time(),
+            }
+    finally:
+        gc.collect()
+
+
+@app.post("/api/convert/start")
+async def start_convert_async(
+    file: UploadFile = File(...),
+    direction: str = Form("auto"),
+    engine: str = Form("auto"),
+):
+    """Non-blocking async job start — immune to 100s cloud proxy timeouts on large PDFs."""
+    original_name = Path(file.filename or "tai-lieu").name
+    ext = Path(original_name).suffix.lower()
+    stem = Path(original_name).stem or "tai-lieu"
+
+    if ext in ALLOWED_PDF_EXTS:
+        resolved_dir = "pdf-to-word"
+    elif ext in ALLOWED_WORD_EXTS:
+        resolved_dir = "word-to-pdf"
+    else:
+        return JSONResponse(
+            status_code=400,
+            content={"code": "UNSUPPORTED_FORMAT", "message": "Định dạng file không được hỗ trợ."},
+        )
+
+    raw_bytes = await file.read()
+    if len(raw_bytes) == 0:
+        return JSONResponse(
+            status_code=400,
+            content={"code": "CORRUPTED_FILE", "message": "File không có nội dung."},
+        )
+    if len(raw_bytes) > MAX_FILE_SIZE_BYTES:
+        return JSONResponse(
+            status_code=413,
+            content={"code": "FILE_TOO_LARGE", "message": "File vượt quá giới hạn 20MB."},
+        )
+
+    job_id = uuid.uuid4().hex
+    job_dir = TEMP_ROOT / job_id
+    job_dir.mkdir(parents=True, exist_ok=True)
+    input_path = job_dir / f"input{ext}"
+    input_path.write_bytes(raw_bytes)
+
+    with JOBS_LOCK:
+        JOBS[job_id] = {
+            "job_id": job_id,
+            "status": "queued",
+            "percent": 5,
+            "stage": "Đã nhận file, đang vào hàng đợi xử lý...",
+            "current_page": 0,
+            "total_pages": 0,
+            "created_at": time.time(),
+        }
+
+    EXECUTOR.submit(_background_job_runner, job_id, input_path, stem, resolved_dir, engine)
+    return {"jobId": job_id, "status": "queued"}
+
+
+@app.get("/api/status/{job_id}")
+def get_job_status(job_id: str):
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+
+    if not job:
+        return JSONResponse(
+            status_code=404,
+            content={
+                "status": "error",
+                "code": "SERVER_BUSY",
+                "message": "Phiên xử lý không còn tồn tại (có thể máy chủ vừa khởi động lại do file quá lớn). Vui lòng thử lại hoặc chia nhỏ file PDF.",
+            },
+        )
+
+    st = job.get("status", "done")
+    if st == "done":
+        return {
+            "jobId": job_id,
+            "status": "done",
+            "percent": 100,
+            "stage": "Hoàn tất!",
+            "fileName": job["file_name"],
+            "size": job["size"],
+            "pageCount": job.get("page_count", 1),
+            "isScanned": bool(job.get("is_scanned", False)),
+            "ocrUsed": bool(job.get("ocr_used", False)),
+            "engineUsed": job.get("engine_used", "auto"),
+            "elapsedMs": job.get("elapsed_ms", 0),
+            "downloadUrl": f"/api/download/{job_id}",
+        }
+    if st == "error":
+        return {
+            "jobId": job_id,
+            "status": "error",
+            "code": job.get("code", "CORRUPTED_FILE"),
+            "message": job.get("message", "Không thể chuyển đổi file này."),
+        }
+
+    return {
+        "jobId": job_id,
+        "status": st,
+        "percent": job.get("percent", 10),
+        "stage": job.get("stage", "Đang xử lý..."),
+        "currentPage": job.get("current_page", 0),
+        "totalPages": job.get("total_pages", 0),
     }
 
 

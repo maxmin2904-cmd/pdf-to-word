@@ -22,7 +22,7 @@ WORKDIR /app
 COPY requirements-render.txt .
 RUN pip install --no-cache-dir -r requirements-render.txt
 
-COPY index.html manifest.json server.py pdf_engine.py com_worker.py ./
+COPY index.html manifest.json server.py pdf_engine.py com_worker.py mp_pdf2docx_worker.py ./
 COPY css ./css
 COPY js ./js
 COPY assets ./assets
