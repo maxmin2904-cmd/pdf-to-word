@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: pdf-to-word
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: LOW_MEMORY_MODE
+        value: "1"
