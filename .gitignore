@@ -1,0 +1,9 @@
+.venv/
+.temp_jobs/
+models/
+test_reports/
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+Thumbs.db
